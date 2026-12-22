@@ -85,8 +85,8 @@ def escolher_lance_por_probabilidade(board, nivel):
         2: 1.2,  # Acostumado
         3: 0.7,  # Intermediário
         4: 0.3,  # Profissional
-        5: 0.1,  # Mestre
-        6: 0.0   # Grande Mestre
+        5: 0.2,  # Mestre
+        6: 0.1,  # Grande Mestre
     }.get(nivel, 1.0)
 
     lances_pontuados = []
@@ -176,3 +176,4 @@ async def jogar(interaction: discord.Interaction, lance: str):
         del partidas_ativas[channel_id]
 
     await interaction.response.send_message(texto, file=file)
+bot.run("INSIRA O SEU TOKEN")
