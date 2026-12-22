@@ -2,11 +2,13 @@ import asyncio
 import io
 import os
 import random
+import shutil
 import time
 import discord
 from discord import app_commands
 from discord.ext import commands
 import chess
+import chess.engine
 from PIL import Image, ImageDraw
 
 intents = discord.Intents.default()
@@ -91,6 +93,9 @@ NIVEIS = {
     5: (3, 10),   # Mestre
     6: (4, 5),    # Grande Mestre
 }
+NIVEL_PERFEITO = 7  # joga com o Stockfish
+STOCKFISH = os.environ.get("STOCKFISH_PATH", "stockfish")
+TEMPO_STOCKFISH = 2  # segundos por lance
 
 def avaliar(board):
     """Material + centralização + avanço dos peões, do ponto de vista de quem joga."""
@@ -142,12 +147,22 @@ def buscar(board, profundidade, alfa, beta, prazo):
             break
     return melhor
 
+def lance_stockfish(board):
+    with chess.engine.SimpleEngine.popen_uci(STOCKFISH) as engine:
+        return engine.play(board, chess.engine.Limit(time=TEMPO_STOCKFISH)).move
+
 def escolher_lance(board, nivel):
     """Escolhe o lance pelo minimax; níveis baixos olham menos à frente e erram mais."""
     board = board.copy()
     lances = list(board.legal_moves)
     if not lances:
         return None
+    if nivel == NIVEL_PERFEITO:
+        try:
+            return lance_stockfish(board)
+        except (OSError, asyncio.TimeoutError, chess.engine.EngineError) as erro:
+            print(f"Stockfish falhou, usando o nível 6 neste lance: {erro!r}")
+            nivel = 6
     random.shuffle(lances)
     profundidade_maxima, erro = NIVEIS[nivel]
     ruido = {lance: random.gauss(0, erro) for lance in lances}
@@ -185,8 +200,13 @@ async def on_ready():
     app_commands.Choice(name="4 - Profissional", value=4),
     app_commands.Choice(name="5 - Mestre", value=5),
     app_commands.Choice(name="6 - Grande Mestre", value=6),
+    app_commands.Choice(name="7 - Perfeita", value=NIVEL_PERFEITO),
 ])
 async def iniciar_xadrez(interaction: discord.Interaction, nivel: int):
+    if nivel == NIVEL_PERFEITO and not shutil.which(STOCKFISH):
+        await interaction.response.send_message("O nível Perfeita precisa do Stockfish, que não está instalado onde o bot roda.", ephemeral=True)
+        return
+
     board = chess.Board()
     partidas_ativas[interaction.channel_id] = {"board": board, "nivel": nivel}
     

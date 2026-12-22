@@ -1,5 +1,6 @@
 """Rode com: python test_main.py"""
 import asyncio
+import shutil
 import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -29,6 +30,17 @@ def test_engine():
         assert not any(l.to_square == dama for l in depois.legal_moves)
 
 
+def test_nivel_perfeito():
+    board = chess.Board("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1")
+    # Se o Stockfish falhar no meio da partida, o nível 6 assume
+    with patch("main.STOCKFISH", "nao-existe"):
+        assert main.escolher_lance(board, 7).uci() == "a1a8"
+    if shutil.which(main.STOCKFISH):
+        assert main.lance_stockfish(board).uci() == "a1a8"
+    else:
+        print("Stockfish não instalado: teste com ele pulado")
+
+
 def nova_interacao():
     return SimpleNamespace(
         channel_id=1,
@@ -38,6 +50,13 @@ def nova_interacao():
 
 
 async def test_comandos():
+    # Sem o Stockfish, o nível Perfeita avisa e não cria partida
+    i = nova_interacao()
+    with patch("main.STOCKFISH", "nao-existe"):
+        await main.iniciar_xadrez.callback(i, 7)
+    assert "Stockfish" in i.response.send_message.await_args.args[0]
+    assert not main.partidas_ativas
+
     await main.iniciar_xadrez.callback(nova_interacao(), 2)
     board = main.partidas_ativas[1]["board"]
 
@@ -69,5 +88,6 @@ async def test_comandos():
 
 if __name__ == "__main__":
     test_engine()
+    test_nivel_perfeito()
     asyncio.run(test_comandos())
     print("ok")
