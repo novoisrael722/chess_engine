@@ -20,6 +20,13 @@ def test_engine():
     # Peão protegido: Dxd5 perderia a dama
     board = chess.Board("4k3/8/4p3/3p4/8/8/8/3QK3 w - - 0 1")
     assert main.escolher_lance(board, 5).uci() != "d1d5"
+    # Entre 50 e 75 lances sem captura o jogo continua: não pode entregar a dama
+    board = chess.Board("3rk3/8/8/8/8/8/8/Q3K3 w - - 120 90")
+    for _ in range(20):
+        depois = board.copy()
+        depois.push(main.escolher_lance(board, 5))
+        dama = depois.pieces(chess.QUEEN, chess.WHITE).pop()
+        assert not any(l.to_square == dama for l in depois.legal_moves)
 
 
 def nova_interacao():

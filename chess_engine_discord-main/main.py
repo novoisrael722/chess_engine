@@ -118,7 +118,7 @@ def buscar(board, profundidade, alfa, beta, prazo):
     if not lances:
         # Mate mais rápido vale mais, com folga para o erro proposital não encobrir
         return -MATE - profundidade * 1000 if board.is_check() else 0
-    if board.is_insufficient_material() or board.halfmove_clock >= 100 or board.is_repetition(2):
+    if board.is_insufficient_material() or board.halfmove_clock >= 150 or board.is_repetition(2):
         return 0
 
     if profundidade <= 0:
