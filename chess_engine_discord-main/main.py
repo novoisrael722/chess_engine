@@ -1,4 +1,8 @@
+import asyncio
 import io
+import os
+import random
+import time
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -72,40 +76,100 @@ def gerar_imagem_tabuleiro(board):
     img.save(buffer, format="PNG")
     buffer.seek(0)
     return buffer
-def escolher_lance_por_probabilidade(board, nivel):
-    """Lógica de probabilidade frequentista baseada no nível (0 a 6)."""
-    import random
-    lances_legais = list(board.legal_moves)
-    if not lances_legais:
-        return None
 
-    fator_aleatorio = {
-        0: 2.5,  # Iniciante
-        1: 1.8,  # Amador
-        2: 1.2,  # Acostumado
-        3: 0.7,  # Intermediário
-        4: 0.3,  # Profissional
-        5: 0.2,  # Mestre
-        6: 0.1,  # Grande Mestre
-    }.get(nivel, 1.0)
+VALORES = {chess.PAWN: 100, chess.KNIGHT: 320, chess.BISHOP: 330, chess.ROOK: 500, chess.QUEEN: 900, chess.KING: 0}
+MATE = 100_000
+TEMPO_MAXIMO = 10  # segundos por lance
 
-    lances_pontuados = []
-    for lance in lances_legais:
+# nível: (lances à frente, tamanho do erro proposital em centésimos de peão)
+NIVEIS = {
+    0: (1, 200),  # Iniciante
+    1: (1, 100),  # Amador
+    2: (2, 70),   # Acostumado
+    3: (2, 30),   # Intermediário
+    4: (3, 15),   # Profissional
+    5: (3, 10),   # Mestre
+    6: (4, 5),    # Grande Mestre
+}
+
+def avaliar(board):
+    """Material + centralização + avanço dos peões, do ponto de vista de quem joga."""
+    # shortcut: ignora segurança do rei e estrutura de peões, melhorar se a engine precisar jogar mais forte
+    score = 0
+    for casa, peca in board.piece_map().items():
+        coluna, linha = chess.square_file(casa), chess.square_rank(casa)
+        valor = VALORES[peca.piece_type]
+        if peca.piece_type != chess.KING:
+            valor += 3 * (min(coluna, 7 - coluna) + min(linha, 7 - linha))
+        if peca.piece_type == chess.PAWN:
+            valor += 5 * (linha if peca.color == chess.WHITE else 7 - linha)
+        score += valor if peca.color == board.turn else -valor
+    return score
+
+def valor_captura(board, lance):
+    vitima = board.piece_type_at(lance.to_square)
+    return VALORES.get(vitima, 0) * 10 - VALORES[board.piece_type_at(lance.from_square)] + VALORES.get(lance.promotion, 0) * 10
+
+def buscar(board, profundidade, alfa, beta, prazo):
+    """Minimax com poda alfa-beta; no fim da profundidade, segue só as capturas."""
+    if time.monotonic() > prazo:
+        raise TimeoutError
+    lances = list(board.legal_moves)
+    if not lances:
+        # Mate mais rápido vale mais, com folga para o erro proposital não encobrir
+        return -MATE - profundidade * 1000 if board.is_check() else 0
+    if board.is_insufficient_material() or board.halfmove_clock >= 100 or board.is_repetition(2):
+        return 0
+
+    if profundidade <= 0:
+        parado = avaliar(board)
+        if parado >= beta:
+            return parado
+        alfa = max(alfa, parado)
+        melhor = parado
+        lances = [l for l in lances if board.is_capture(l) or l.promotion]
+    else:
+        melhor = -MATE * 2
+
+    lances.sort(key=lambda l: valor_captura(board, l) if board.is_capture(l) or l.promotion else -MATE, reverse=True)
+    for lance in lances:
         board.push(lance)
-        valores = {chess.PAWN: 100, chess.KNIGHT: 320, chess.BISHOP: 330, chess.ROOK: 500, chess.QUEEN: 900, chess.KING: 20000}
-        score = sum(valores.get(p.piece_type, 0) if p.color == board.turn else -valores.get(p.piece_type, 0) for p in board.piece_map().values())
+        score = -buscar(board, profundidade - 1, -beta, -alfa, prazo)
         board.pop()
-        
-        ruido = random.gauss(0, fator_aleatorio * 50)
-        lances_pontuados.append((lance, score + ruido))
+        melhor = max(melhor, score)
+        alfa = max(alfa, score)
+        if alfa >= beta:
+            break
+    return melhor
 
-    lances_pontuados.sort(key=lambda x: x[1], reverse=True)
-    
-    if nivel <= 1 and len(lances_pontuados) > 3:
-        indice = random.choices([0, 1, 2, min(3, len(lances_pontuados)-1)], weights=[50, 30, 15, 5])[0]
-        return lances_pontuados[indice][0]
-    
-    return lances_pontuados[0][0]
+def escolher_lance(board, nivel):
+    """Escolhe o lance pelo minimax; níveis baixos olham menos à frente e erram mais."""
+    board = board.copy()
+    lances = list(board.legal_moves)
+    if not lances:
+        return None
+    random.shuffle(lances)
+    profundidade_maxima, erro = NIVEIS[nivel]
+    ruido = {lance: random.gauss(0, erro) for lance in lances}
+    prazo = time.monotonic() + TEMPO_MAXIMO
+
+    escolhido = lances[0]
+    for profundidade in range(1, profundidade_maxima + 1):
+        melhor_lance, melhor = None, -MATE * 2
+        try:
+            for lance in lances:
+                board.push(lance)
+                score = -buscar(board, profundidade - 1, -MATE * 2, ruido[lance] - melhor, prazo) + ruido[lance]
+                board.pop()
+                if score > melhor:
+                    melhor_lance, melhor = lance, score
+        except TimeoutError:
+            break  # fica com o melhor lance da profundidade anterior
+        escolhido = melhor_lance
+        # Começar pelo melhor lance deixa a próxima profundidade mais rápida
+        lances.remove(escolhido)
+        lances.insert(0, escolhido)
+    return escolhido
 
 @bot.event
 async def on_ready():
@@ -145,35 +209,40 @@ async def jogar(interaction: discord.Interaction, lance: str):
     board = partida["board"]
     nivel = partida["nivel"]
 
+    if partida.get("pensando"):
+        await interaction.response.send_message("Calma, a engine ainda está pensando!", ephemeral=True)
+        return
+
     try:
         user_move = chess.Move.from_uci(lance)
-        if user_move in board.legal_moves:
-            board.push(user_move)
-        else:
+        if user_move not in board.legal_moves:
             await interaction.response.send_message("Lance ilegal ou inválido para esta posição!", ephemeral=True)
             return
     except ValueError:
         await interaction.response.send_message("Formato de lance incorreto. Utilize o padrão UCI (ex: `e2e4`).", ephemeral=True)
         return
 
-    if board.is_game_over():
-        img_buffer = gerar_imagem_tabuleiro(board)
-        file = discord.File(fp=img_buffer, filename="tabuleiro.png")
-        await interaction.response.send_message(f"Fim de jogo! Resultado: {board.result()}", file=file)
-        del partidas_ativas[channel_id]
-        return
+    partida["pensando"] = True
+    try:
+        # O Discord só espera 3 segundos; o defer avisa que a resposta vem depois
+        await interaction.response.defer()
+        board.push(user_move)
+        texto = f"Você jogou `{lance}`."
+        if not board.is_game_over():
+            lance_engine = await asyncio.to_thread(escolher_lance, board, nivel)
+            board.push(lance_engine)
+            texto += f" A engine respondeu com `{lance_engine}`."
+    finally:
+        partida["pensando"] = False
 
-    lance_engine = escolher_lance_por_probabilidade(board, nivel)
-    if lance_engine:
-        board.push(lance_engine)
-
-    img_buffer = gerar_imagem_tabuleiro(board)
-    file = discord.File(fp=img_buffer, filename="tabuleiro.png")
-    
-    texto = f"Você jogou `{lance}`. A engine respondeu com `{lance_engine}`."
     if board.is_game_over():
         texto += f"\nFim de jogo! O resultado foi: {board.result()}"
-        del partidas_ativas[channel_id]
+        # Outra partida pode ter começado no canal enquanto a engine pensava
+        if partidas_ativas.get(channel_id) is partida:
+            del partidas_ativas[channel_id]
 
-    await interaction.response.send_message(texto, file=file)
-bot.run("INSIRA O SEU TOKEN")
+    file = discord.File(fp=gerar_imagem_tabuleiro(board), filename="tabuleiro.png")
+    await interaction.followup.send(texto, file=file)
+
+if __name__ == "__main__":
+    bot.run(os.environ["DISCORD_TOKEN"])
