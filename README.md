@@ -63,12 +63,24 @@ Na imagem, as peças são as letras do inglês: `K` rei, `Q` dama, `R` torre, `B
 | 4 | Profissional | 3 | 15 |
 | 5 | Mestre | 3 | 10 |
 | 6 | Grande Mestre | 4 | 5 |
+| 7 | Perfeita | Stockfish | nenhum |
 
 "Lances à frente" conta os lances dos dois lados. O erro é um valor aleatório somado à nota de cada lance, em centésimos de peão: quanto maior, mais a engine erra. Os nomes são só uma referência e não equivalem a títulos reais.
 
+### Nível Perfeita
+
+Este nível usa o [Stockfish](https://stockfishchess.org/download/), uma das engines mais fortes do mundo, com 2 segundos por lance. Na prática ele vence qualquer pessoa, mas uma partida jogada sem erros ainda pode empatar.
+
+Para ativar, na máquina onde o bot roda:
+
+1. [Baixe o Stockfish](https://stockfishchess.org/download/).
+2. Extraia o arquivo na mesma pasta do `main.py`. O bot encontra o programa sozinho, sem reiniciar.
+
+Também funciona se o Stockfish já estiver instalado no sistema, ou com o caminho do executável na variável de ambiente `STOCKFISH_PATH`. Sem ele, o bot mostra um aviso com esses passos, e os níveis de 0 a 6 continuam funcionando.
+
 ## Como a engine funciona
 
-A engine usa minimax com poda alfa-beta. No fim da busca, ela continua analisando só capturas e promoções, para não parar no meio de uma troca. A nota da posição considera o material, a centralização das peças e o avanço dos peões.
+Nos níveis de 0 a 6, a engine usa minimax com poda alfa-beta. No fim da busca, ela continua analisando só capturas e promoções, para não parar no meio de uma troca. A nota da posição considera o material, a centralização das peças e o avanço dos peões.
 
 Cada lance leva no máximo cerca de 10 segundos. Para mudar isso, altere `TEMPO_MAXIMO` no `main.py`. Os níveis ficam em `NIVEIS`.
 
