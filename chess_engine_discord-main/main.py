@@ -4,6 +4,7 @@ import os
 import random
 import shutil
 import time
+from pathlib import Path
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -94,8 +95,17 @@ NIVEIS = {
     6: (4, 5),    # Grande Mestre
 }
 NIVEL_PERFEITO = 7  # joga com o Stockfish
-STOCKFISH = os.environ.get("STOCKFISH_PATH", "stockfish")
+PASTA_BOT = Path(__file__).parent
 TEMPO_STOCKFISH = 2  # segundos por lance
+AVISO_STOCKFISH = """**O nível Perfeita ainda não está disponível neste bot.**
+Ele usa o Stockfish, um programa gratuito que precisa estar na máquina onde o bot roda.
+
+**Se você hospeda o bot:**
+1. Baixe o Stockfish em <https://stockfishchess.org/download/>
+2. Extraia o arquivo na mesma pasta do `main.py`
+3. Use `/iniciar_xadrez` de novo, sem precisar reiniciar o bot
+
+**Se você só joga:** peça para quem hospeda o bot, ou escolha um nível de 0 a 6."""
 
 def avaliar(board):
     """Material + centralização + avanço dos peões, do ponto de vista de quem joga."""
@@ -147,8 +157,20 @@ def buscar(board, profundidade, alfa, beta, prazo):
             break
     return melhor
 
+def achar_stockfish():
+    """Procura no STOCKFISH_PATH, no sistema e na pasta do bot (solto ou na pasta extraída)."""
+    caminho = shutil.which(os.environ.get("STOCKFISH_PATH", "stockfish"))
+    if caminho:
+        return caminho
+    for padrao in ("stockfish*", "stockfish*/**/stockfish*"):
+        for arquivo in PASTA_BOT.glob(padrao):
+            executavel = arquivo.suffix == ".exe" if os.name == "nt" else os.access(arquivo, os.X_OK)
+            if arquivo.is_file() and executavel:
+                return str(arquivo)
+    return None
+
 def lance_stockfish(board):
-    with chess.engine.SimpleEngine.popen_uci(STOCKFISH) as engine:
+    with chess.engine.SimpleEngine.popen_uci(achar_stockfish() or "stockfish") as engine:
         return engine.play(board, chess.engine.Limit(time=TEMPO_STOCKFISH)).move
 
 def escolher_lance(board, nivel):
@@ -203,8 +225,8 @@ async def on_ready():
     app_commands.Choice(name="7 - Perfeita", value=NIVEL_PERFEITO),
 ])
 async def iniciar_xadrez(interaction: discord.Interaction, nivel: int):
-    if nivel == NIVEL_PERFEITO and not shutil.which(STOCKFISH):
-        await interaction.response.send_message("O nível Perfeita precisa do Stockfish, que não está instalado onde o bot roda.", ephemeral=True)
+    if nivel == NIVEL_PERFEITO and not achar_stockfish():
+        await interaction.response.send_message(AVISO_STOCKFISH, ephemeral=True)
         return
 
     board = chess.Board()

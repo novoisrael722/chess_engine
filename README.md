@@ -71,7 +71,12 @@ Na imagem, as peças são as letras do inglês: `K` rei, `Q` dama, `R` torre, `B
 
 Este nível usa o [Stockfish](https://stockfishchess.org/download/), uma das engines mais fortes do mundo, com 2 segundos por lance. Na prática ele vence qualquer pessoa, mas uma partida jogada sem erros ainda pode empatar.
 
-Instale o Stockfish na máquina onde o bot roda. Se o comando `stockfish` não funcionar no terminal, coloque o caminho do executável na variável de ambiente `STOCKFISH_PATH`. Sem ele, os níveis de 0 a 6 continuam funcionando.
+Para ativar, na máquina onde o bot roda:
+
+1. [Baixe o Stockfish](https://stockfishchess.org/download/).
+2. Extraia o arquivo na mesma pasta do `main.py`. O bot encontra o programa sozinho, sem reiniciar.
+
+Também funciona se o Stockfish já estiver instalado no sistema, ou com o caminho do executável na variável de ambiente `STOCKFISH_PATH`. Sem ele, o bot mostra um aviso com esses passos, e os níveis de 0 a 6 continuam funcionando.
 
 ## Como a engine funciona
 
